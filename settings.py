@@ -13,6 +13,7 @@ SHADERPACK_URL = "https://drive.google.com/uc?export=download&id=1_4Otj0OjlVeh2V
 MODPACK_VERSION = "1.0.9"
 RESOURCEPACK_VERSION = "1.0.6"
 SHADERPACK_VERSION = "1.0.11"
+FORGE_VERSION = "1.19.2-43.5.2"
 
 # Пути
 minecraft_directory = os.path.join(os.getenv('LOCALAPPDATA'), "ZombieLauncher", ".minecraft")

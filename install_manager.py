@@ -1,10 +1,11 @@
 import os
 import shutil
+import time
 import urllib.request
 import zipfile
 from settings import (
     minecraft_directory, MODS_URL, MODPACK_VERSION, MODPACK_VERSION_FILE,
-    REQUIRED_MODS, MINECRAFT_VERSION
+    REQUIRED_MODS, MINECRAFT_VERSION, FORGE_VERSION
 )
 from utils import is_mods_need_update, save_mods_etag
 
@@ -93,39 +94,52 @@ def install_minecraft(update_status, version=MINECRAFT_VERSION):
 def install_forge(update_status, vanilla_version=MINECRAFT_VERSION):
     import minecraft_launcher_lib
 
-    forge_version = minecraft_launcher_lib.forge.find_forge_version(vanilla_version)
-    if forge_version is None:
-        raise Exception(f"Фордж для версии {vanilla_version} не найден")
-
-    installed_id = minecraft_launcher_lib.forge.forge_to_installed_version(forge_version)
+    # 1. Сначала проверяем наличие Forge локально на диске (БЕЗ запросов в интернет)
+    installed_id = minecraft_launcher_lib.forge.forge_to_installed_version(FORGE_VERSION)
     if is_forge_installed(installed_id):
         update_status(f"Фордж уже установлен: {installed_id}")
         return installed_id
 
-    if not minecraft_launcher_lib.forge.supports_automatic_install(forge_version):
-        raise Exception(f"Фордж {forge_version} не поддерживает автоматическую установку")
+    # Проверяем, вдруг уже стоит любая другая сборка Forge для этой версии Minecraft
+    installed_versions = minecraft_launcher_lib.utils.get_installed_versions(minecraft_directory)
+    for v in installed_versions:
+        if v["id"].startswith(f"{vanilla_version}-forge-"):
+            update_status(f"Найден установленный Фордж: {v['id']}")
+            return v["id"]
 
-    def set_status(status: str):
-        update_status(status)
+    # 2. Если Forge не найден на ПК — ставим напрямую FORGE_VERSION без вызова find_forge_version
+    max_attempts = 5
+    for attempt in range(1, max_attempts + 1):
+        try:
+            update_status(f"Установка Фордж {FORGE_VERSION} (попытка {attempt}/{max_attempts})...")
 
-    def set_progress(progress: int):
-        if max_progress > 0:
-            percent = int(progress / max_progress * 100)
-            update_status(f"Установка Фордж... {percent}%")
+            def set_status(status: str):
+                update_status(status)
 
-    def set_max_progress(max_p: int):
-        nonlocal max_progress
-        max_progress = max_p
+            def set_progress(progress: int):
+                if max_progress > 0:
+                    percent = int(progress / max_progress * 100)
+                    update_status(f"Установка Фордж... {percent}%")
 
-    max_progress = 0
-    callback = {"setStatus": set_status, "setProgress": set_progress, "setMax": set_max_progress}
+            def set_max_progress(max_p: int):
+                nonlocal max_progress
+                max_progress = max_p
 
-    minecraft_launcher_lib.forge.install_forge_version(
-        forge_version,
-        minecraft_directory,
-        callback=callback,
-    )
-    return installed_id
+            max_progress = 0
+            callback = {"setStatus": set_status, "setProgress": set_progress, "setMax": set_max_progress}
+
+            minecraft_launcher_lib.forge.install_forge_version(
+                FORGE_VERSION,
+                minecraft_directory,
+                callback=callback,
+            )
+            return installed_id
+
+        except Exception as e:
+            if attempt == max_attempts:
+                raise Exception(f"Не удалось установить Forge после {max_attempts} попыток: {e}")
+            update_status(f"Сервер Forge не отвечает, повтор через 3 сек... ({attempt}/{max_attempts})")
+            time.sleep(3)
 
 def install_mods(update_status):
     mods_dir = os.path.join(minecraft_directory, "mods")
