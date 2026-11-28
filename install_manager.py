@@ -107,7 +107,25 @@ def install_forge(update_status, vanilla_version=MINECRAFT_VERSION):
             update_status(f"Найден установленный Фордж: {v['id']}")
             return v["id"]
 
-    # 2. Если Forge не найден на ПК — ставим напрямую FORGE_VERSION без вызова find_forge_version
+    # 2. Ищем встроенную в Minecraft Java (скачанную при установке ваниллы)
+    java_exe = os.path.join(
+        minecraft_directory,
+        "runtime", "java-runtime-gamma", "windows", "java-runtime-gamma", "bin", "java.exe"
+    )
+    # Также проверяем альтернативную структуру папок runtime (бывает windows-x64)
+    java_exe_x64 = os.path.join(
+        minecraft_directory,
+        "runtime", "java-runtime-gamma", "windows-x64", "java-runtime-gamma", "bin", "java.exe"
+    )
+
+    if os.path.isfile(java_exe):
+        java_path = java_exe
+    elif os.path.isfile(java_exe_x64):
+        java_path = java_exe_x64
+    else:
+        java_path = None  # Если встроенной нет, библиотека поищет системную Java
+
+    # 3. Устанавливаем Forge
     max_attempts = 5
     for attempt in range(1, max_attempts + 1):
         try:
@@ -132,13 +150,21 @@ def install_forge(update_status, vanilla_version=MINECRAFT_VERSION):
                 FORGE_VERSION,
                 minecraft_directory,
                 callback=callback,
+                java=java_path,
             )
             return installed_id
+
+        except FileNotFoundError as e:
+            # Ошибка отсутствия Java — повторять попытки бессмысленно, сразу сообщаем причину
+            raise Exception(
+                f"Не найдена Java для установки Forge ({e}). "
+                f"Установите Java 17 или переустановите ванильный Minecraft."
+            )
 
         except Exception as e:
             if attempt == max_attempts:
                 raise Exception(f"Не удалось установить Forge после {max_attempts} попыток: {e}")
-            update_status(f"Сервер Forge не отвечает, повтор через 3 сек... ({attempt}/{max_attempts})")
+            update_status(f"Ошибка ({e}), повтор через 3 сек... ({attempt}/{max_attempts})")
             time.sleep(3)
 
 def install_mods(update_status):
